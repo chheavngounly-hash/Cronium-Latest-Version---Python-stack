@@ -1,0 +1,67 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import path from 'path';
+import {defineConfig} from 'vite';
+
+export default defineConfig(() => {
+  return {
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'proxy-safe-stylesheet-tags',
+        transformIndexHtml(html) {
+          // Removing crossorigin on same-origin stylesheets prevents CORS/cookie blocks on iOS Safari & auth proxies
+          return html.replace(/<link rel="stylesheet" crossorigin /g, '<link rel="stylesheet" ');
+        },
+      },
+    ],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      target: ['es2020', 'safari14', 'chrome87', 'firefox78'],
+      cssTarget: ['chrome87', 'safari14', 'firefox78'],
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('lucide-react')) return 'vendor-icons';
+              if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) {
+                return 'vendor-react';
+              }
+              return 'vendor';
+            }
+            if (id.includes('/src/data/')) {
+              return 'app-data';
+            }
+          },
+        },
+      },
+    },
+    server: {
+      port: 3000,
+      host: '0.0.0.0',
+      allowedHosts: true as const,
+      cors: true,
+      // Dev only: forward API calls to the Python (FastAPI) backend. Does not affect `vite build` output.
+      proxy: {
+        '/api': process.env.CRONIUM_API_PROXY || 'http://127.0.0.1:8000',
+        '/cronium-prototype.html': process.env.CRONIUM_API_PROXY || 'http://127.0.0.1:8000',
+      },
+      // HMR is disabled in AI Studio via DISABLE_HMR env var.
+      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      hmr: process.env.DISABLE_HMR !== 'true',
+      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
+      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    },
+    preview: {
+      port: 3000,
+      host: '0.0.0.0',
+      allowedHosts: true as const,
+    },
+  };
+});
